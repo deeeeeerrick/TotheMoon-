@@ -51,11 +51,12 @@ const TrendingDown = (p) => <Icon {...p} path={<><polyline points="23 18 13.5 8.
 const X = (p) => <Icon {...p} path={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />;
 
 /* ---------- constants ---------- */
-const ASSET_CLASSES = ['Cash', 'Equities', 'Fixed Income', 'Real Estate', 'Private Equity/VC', 'Crypto', 'Other'];
+const ASSET_CLASSES = ['Cash', 'Fixed Deposits', 'Bonds', 'Funds', 'Equities', 'Retirement Account', 'Insurance', 'Real Estate', 'Private Equity/VC', 'Crypto', 'Other'];
 const CURRENCIES = ['SGD', 'USD', 'EUR', 'GBP', 'HKD', 'JPY', 'AUD', 'Other'];
 const ASSET_COLORS = {
-  'Cash': '#6B8CAE', 'Equities': '#3FA46A', 'Fixed Income': '#C9A15A',
-  'Real Estate': '#8B6BAE', 'Private Equity/VC': '#C0654A', 'Crypto': '#4AACC5', 'Other': '#8B93A7',
+  'Cash': '#6B8CAE', 'Fixed Deposits': '#5A8FA6', 'Bonds': '#C9A15A', 'Funds': '#4AACC5',
+  'Equities': '#3FA46A', 'Retirement Account': '#8FA85C', 'Insurance': '#B58B6B',
+  'Real Estate': '#8B6BAE', 'Private Equity/VC': '#C0654A', 'Crypto': '#C97FA0', 'Other': '#8B93A7',
 };
 
 function getCurrentQuarter() {
@@ -227,6 +228,10 @@ function PortfolioTracker() {
 
   const currentEntries = useMemo(() => entries.filter(e => e.quarter === selectedQuarter), [entries, selectedQuarter]);
   const currentTotal = useMemo(() => currentEntries.reduce((s, e) => s + (e.baseValue || 0), 0), [currentEntries]);
+  const currentTotalExRetirement = useMemo(() =>
+    currentEntries.filter(e => e.assetClass !== 'Retirement Account').reduce((s, e) => s + (e.baseValue || 0), 0),
+  [currentEntries]);
+  const retirementTotal = currentTotal - currentTotalExRetirement;
 
   const prevQuarterTotal = useMemo(() => {
     const idx = quarters.indexOf(selectedQuarter);
@@ -291,22 +296,36 @@ function PortfolioTracker() {
         }
       `}</style>
 
-      <div style={{ borderBottom: '1px solid #1F2735', padding: '28px 20px 20px' }}>
-        <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <div className="mono" style={{ fontSize: 11, letterSpacing: '0.14em', color: '#6B7280', marginBottom: 6 }}>QUARTERLY LEDGER</div>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 500, margin: 0, letterSpacing: '-0.01em' }}>To The Moon</h1>
+      <div style={{ padding: '18px 20px 0' }}>
+        <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="mono" style={{ fontSize: 11, letterSpacing: '0.14em', color: '#4A5568' }}>◆ TO THE MOON</div>
+          <div className="mono" style={{ fontSize: 11, color: '#4A5568' }}>{selectedQuarter}</div>
+        </div>
+      </div>
+
+      <div style={{ borderBottom: '1px solid #1F2735', padding: '64px 20px 56px' }}>
+        <div style={{ maxWidth: 1180, margin: '0 auto', textAlign: 'center' }}>
+          <div className="mono" style={{ fontSize: 12, letterSpacing: '0.14em', color: '#6B7280', marginBottom: 16 }}>NET WORTH · {selectedQuarter}</div>
+          <div className="display mono" style={{ fontSize: 'clamp(34px, 9vw, 52px)', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.05 }}>
+            {fmt(currentTotal, baseCurrency)}
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <div className="mono" style={{ fontSize: 11, color: '#6B7280', marginBottom: 4 }}>NET WORTH · {selectedQuarter}</div>
-            <div className="display mono" style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.01em' }}>{fmt(currentTotal, baseCurrency)}</div>
-            {delta !== null && (
-              <div className="mono" style={{ fontSize: 13, color: delta >= 0 ? '#3FA46A' : '#C0654A', display: 'flex', gap: 4, justifyContent: 'flex-end', alignItems: 'center', marginTop: 2 }}>
-                {delta >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+          {delta !== null && (
+            <div style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 20, padding: '9px 18px', borderRadius: 22,
+              background: delta >= 0 ? 'rgba(63,164,106,0.12)' : 'rgba(192,101,74,0.12)',
+              border: `1px solid ${delta >= 0 ? '#3FA46A' : '#C0654A'}`,
+            }}>
+              {delta >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+              <span className="mono" style={{ fontSize: 13, color: delta >= 0 ? '#3FA46A' : '#C0654A' }}>
                 {delta >= 0 ? '+' : ''}{fmt(delta, baseCurrency)} ({deltaPct >= 0 ? '+' : ''}{deltaPct.toFixed(1)}%)
-              </div>
-            )}
-          </div>
+              </span>
+            </div>
+          )}
+          {retirementTotal > 0 && (
+            <div className="mono" style={{ fontSize: 12.5, color: '#6B7280', marginTop: 18 }}>
+              Excluding retirement: <span style={{ color: '#8B93A7' }}>{fmt(currentTotalExRetirement, baseCurrency)}</span>
+            </div>
+          )}
         </div>
       </div>
 
