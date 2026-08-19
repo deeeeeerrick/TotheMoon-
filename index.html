@@ -24,8 +24,8 @@
 <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/prop-types/prop-types.min.js"></script>
-<script crossorigin src="https://unpkg.com/recharts@2.15.0/umd/Recharts.js"></script>
-<script crossorigin src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
 <body>
 <div id="root"></div>
@@ -49,6 +49,8 @@ const Trash2 = (p) => <Icon {...p} path={<><polyline points="3 6 5 6 21 6"/><pat
 const TrendingUp = (p) => <Icon {...p} path={<><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></>} />;
 const TrendingDown = (p) => <Icon {...p} path={<><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></>} />;
 const X = (p) => <Icon {...p} path={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />;
+const Pencil = (p) => <Icon {...p} path={<><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>} />;
+const Check = (p) => <Icon {...p} path={<polyline points="20 6 9 17 4 12"/>} />;
 
 /* ---------- constants ---------- */
 const ASSET_CLASSES = ['Cash', 'Fixed Deposits', 'Bonds', 'Funds', 'Equities', 'Retirement Account', 'Insurance', 'Real Estate', 'Private Equity/VC', 'Crypto', 'Other'];
@@ -267,6 +269,29 @@ function PortfolioTracker() {
 
   const deleteEntry = (id) => setEntries(prev => prev.filter(e => e.id !== id));
 
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editErr, setEditErr] = useState('');
+
+  const startEdit = (e) => {
+    setEditingId(e.id);
+    setEditForm({ account: e.account, assetClass: e.assetClass, currency: e.currency, amount: String(e.amount), rate: String(e.rate) });
+    setEditErr('');
+  };
+  const cancelEdit = () => { setEditingId(null); setEditForm(null); setEditErr(''); };
+  const saveEdit = (id) => {
+    const amt = parseFloat(editForm.amount);
+    const rate = parseFloat(editForm.rate);
+    if (!editForm.account.trim()) { setEditErr('Account name is required.'); return; }
+    if (isNaN(amt) || amt < 0) { setEditErr('Enter a valid amount.'); return; }
+    if (isNaN(rate) || rate <= 0) { setEditErr('Enter a valid conversion rate.'); return; }
+    setEntries(prev => prev.map(e => e.id === id
+      ? { ...e, account: editForm.account.trim(), assetClass: editForm.assetClass, currency: editForm.currency, amount: amt, rate, baseValue: amt * rate }
+      : e
+    ));
+    cancelEdit();
+  };
+
   const addQuarter = () => {
     const idx = quarters.length ? quarterSortKey(quarters[quarters.length - 1]) : quarterSortKey(getCurrentQuarter()) - 1;
     let y = Math.floor(idx / 4), q = (idx % 4) + 1;
@@ -442,15 +467,43 @@ function PortfolioTracker() {
             ) : (
               <div>
                 {currentEntries.map(e => (
-                  <div key={e.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 20px', borderBottom: '1px solid #1A2130', gap: 10 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: ASSET_COLORS[e.assetClass], flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.account}</div>
-                      <div className="mono" style={{ fontSize: 11, color: '#6B7280' }}>{e.assetClass} · {e.currency}</div>
+                  editingId === e.id ? (
+                    <div key={e.id} style={{ padding: '14px 20px', borderBottom: '1px solid #1A2130', background: '#0E1420' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+                        <input value={editForm.account} onChange={ev => setEditForm({ ...editForm, account: ev.target.value })} style={inputStyle} placeholder="Account" />
+                        <select value={editForm.assetClass} onChange={ev => setEditForm({ ...editForm, assetClass: ev.target.value })} style={inputStyle}>
+                          {ASSET_CLASSES.map(a => <option key={a} value={a}>{a}</option>)}
+                        </select>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '0.8fr 1fr 1fr', gap: 8, marginBottom: 8 }}>
+                        <select value={editForm.currency} onChange={ev => setEditForm({ ...editForm, currency: ev.target.value })} style={inputStyle}>
+                          {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <input type="number" value={editForm.amount} onChange={ev => setEditForm({ ...editForm, amount: ev.target.value })} style={inputStyle} placeholder="Amount" />
+                        <input type="number" step="0.0001" value={editForm.rate} onChange={ev => setEditForm({ ...editForm, rate: ev.target.value })} style={inputStyle} placeholder={`Rate → ${baseCurrency}`} />
+                      </div>
+                      {editErr && <div style={{ fontSize: 12, color: '#C0654A', marginBottom: 8 }}>{editErr}</div>}
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button onClick={() => saveEdit(e.id)} style={{ background: '#3FA46A', border: 'none', borderRadius: 5, padding: '8px 14px', color: '#0B0F17', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <Check size={13} /> Save
+                        </button>
+                        <button onClick={cancelEdit} style={{ background: 'none', border: '1px solid #2A3345', borderRadius: 5, padding: '8px 14px', color: '#8B93A7', fontSize: 12.5, cursor: 'pointer' }}>
+                          Cancel
+                        </button>
+                      </div>
                     </div>
-                    <div className="mono" style={{ fontSize: 13.5, textAlign: 'right' }}>{fmt(e.baseValue, baseCurrency)}</div>
-                    <button onClick={() => deleteEntry(e.id)} style={{ background: 'none', border: 'none', color: '#4A5568', cursor: 'pointer', padding: 4 }}><Trash2 size={14} /></button>
-                  </div>
+                  ) : (
+                    <div key={e.id} style={{ display: 'flex', alignItems: 'center', padding: '11px 20px', borderBottom: '1px solid #1A2130', gap: 10 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: ASSET_COLORS[e.assetClass], flexShrink: 0 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.account}</div>
+                        <div className="mono" style={{ fontSize: 11, color: '#6B7280' }}>{e.assetClass} · {e.currency}</div>
+                      </div>
+                      <div className="mono" style={{ fontSize: 13.5, textAlign: 'right' }}>{fmt(e.baseValue, baseCurrency)}</div>
+                      <button onClick={() => startEdit(e)} style={{ background: 'none', border: 'none', color: '#4A5568', cursor: 'pointer', padding: 4 }}><Pencil size={13} /></button>
+                      <button onClick={() => deleteEntry(e.id)} style={{ background: 'none', border: 'none', color: '#4A5568', cursor: 'pointer', padding: 4 }}><Trash2 size={14} /></button>
+                    </div>
+                  )
                 ))}
               </div>
             )}
