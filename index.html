@@ -20,22 +20,16 @@
   #root { min-height: 100vh; }
 </style>
 
-<!-- React + Recharts + in-browser JSX compiler. CDN-hosted, no build step. -->
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/prop-types/prop-types.min.js"></script>
-<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
-<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<!-- React + in-browser JSX compiler. CDN-hosted, no build step. Charts are hand-rolled SVG below — no external chart library, nothing for an upstream CDN change to break. -->
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
 <body>
 <div id="root"></div>
 
 <script type="text/babel" data-presets="react">
 const { useState, useEffect, useMemo, useRef } = React;
-const {
-  PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, AreaChart, Area
-} = Recharts;
 
 /* ---------- inline icons (replaces lucide-react, which needs a bundler) ---------- */
 const Icon = ({ path, size = 14, ...props }) => (
@@ -51,6 +45,102 @@ const TrendingDown = (p) => <Icon {...p} path={<><polyline points="23 18 13.5 8.
 const X = (p) => <Icon {...p} path={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />;
 const Pencil = (p) => <Icon {...p} path={<><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>} />;
 const Check = (p) => <Icon {...p} path={<polyline points="20 6 9 17 4 12"/>} />;
+
+/* ---------- hand-rolled SVG charts (no chart library — see note above) ---------- */
+function TrendChart({ data, color = '#3FA46A', formatValue, formatCompact }) {
+  const W = 600, H = 220, padL = 52, padR = 12, padT = 16, padB = 28;
+  const [hover, setHover] = useState(null);
+  const vals = data.map(d => d.total);
+  const max = Math.max(...vals);
+  const min = Math.min(0, Math.min(...vals));
+  const range = (max - min) || 1;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const x = (i) => padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+  const y = (v) => padT + plotH - ((v - min) / range) * plotH;
+  const points = data.map((d, i) => [x(i), y(d.total)]);
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
+  const areaPath = `${linePath} L ${points[points.length - 1][0]} ${padT + plotH} L ${points[0][0]} ${padT + plotH} Z`;
+  const gridLines = [0, 0.5, 1].map(f => padT + plotH * f);
+  const gid = 'trendFill';
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {gridLines.map((gy, i) => <line key={i} x1={padL} x2={W - padR} y1={gy} y2={gy} stroke="#1A2130" strokeWidth="1" />)}
+        <text x={padL - 8} y={padT + 4} textAnchor="end" fontSize="10" fontFamily="'JetBrains Mono', monospace" fill="#6B7280">{formatCompact(max)}</text>
+        <text x={padL - 8} y={padT + plotH + 4} textAnchor="end" fontSize="10" fontFamily="'JetBrains Mono', monospace" fill="#6B7280">{formatCompact(min)}</text>
+        <path d={areaPath} fill={`url(#${gid})`} />
+        <path d={linePath} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {points.map((p, i) => (
+          <circle key={i} cx={p[0]} cy={p[1]} r={hover === i ? 6 : 4}
+            fill={hover === i ? color : '#000000'} stroke={color} strokeWidth="2"
+            onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+            onTouchStart={() => setHover(i)} style={{ cursor: 'pointer' }} />
+        ))}
+        {data.map((d, i) => (
+          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fontFamily="'JetBrains Mono', monospace" fill="#6B7280">{d.quarter}</text>
+        ))}
+      </svg>
+      {hover !== null && (
+        <div style={{
+          position: 'absolute', left: `${(points[hover][0] / W) * 100}%`, top: `${(points[hover][1] / H) * 100}%`,
+          transform: 'translate(-50%, -130%)', background: '#1A2130', border: '1px solid #2A3345', borderRadius: 6,
+          padding: '5px 9px', fontSize: 12, fontFamily: "'JetBrains Mono', monospace", color: '#E7E9EE',
+          whiteSpace: 'nowrap', pointerEvents: 'none',
+        }}>
+          {formatValue(data[hover].total)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AllocationDonut({ data, colors, total, formatValue }) {
+  const size = 220, r = 78, thickness = 30, cx = size / 2, cy = size / 2;
+  const circumference = 2 * Math.PI * r;
+  const [hover, setHover] = useState(null);
+  let cumulative = 0;
+  const slices = data.map(d => {
+    const frac = total > 0 ? d.value / total : 0;
+    const dash = frac * circumference;
+    const offset = -cumulative * circumference;
+    cumulative += frac;
+    return { ...d, dash, offset };
+  });
+
+  return (
+    <div style={{ position: 'relative', width: size, maxWidth: '100%', margin: '0 auto' }}>
+      <svg viewBox={`0 0 ${size} ${size}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+        <g transform={`rotate(-90 ${cx} ${cy})`}>
+          <circle cx={cx} cy={cy} r={r} fill="none" stroke="#131A26" strokeWidth={thickness} />
+          {slices.map((s, i) => (
+            <circle key={i} cx={cx} cy={cy} r={r} fill="none"
+              stroke={colors[s.name] || '#8B93A7'}
+              strokeWidth={hover === i ? thickness + 6 : thickness}
+              strokeDasharray={`${s.dash} ${circumference - s.dash}`}
+              strokeDashoffset={s.offset}
+              onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+              onTouchStart={() => setHover(i)}
+              style={{ cursor: 'pointer', transition: 'stroke-width 0.15s' }}
+            />
+          ))}
+        </g>
+        <text x={cx} y={cy - 4} textAnchor="middle" fontSize="12" fontFamily="'JetBrains Mono', monospace" fill="#8B93A7">
+          {hover !== null ? slices[hover].name : 'TOTAL'}
+        </text>
+        <text x={cx} y={cy + 16} textAnchor="middle" fontSize="15" fontFamily="'JetBrains Mono', monospace" fontWeight="600" fill="#E7E9EE">
+          {hover !== null ? formatValue(slices[hover].value) : formatValue(total)}
+        </text>
+      </svg>
+    </div>
+  );
+}
 
 /* ---------- constants ---------- */
 const ASSET_CLASSES = ['Cash', 'Fixed Deposits', 'Bonds', 'Funds', 'Equities', 'Retirement Account', 'Insurance', 'Real Estate', 'Private Equity/VC', 'Crypto', 'Other'];
@@ -365,23 +455,7 @@ function PortfolioTracker() {
               Add entries for at least two quarters to see how your portfolio tracks over time
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={trendData} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="netWorthFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3FA46A" stopOpacity={0.32} />
-                    <stop offset="100%" stopColor="#3FA46A" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#1A2130" vertical={false} />
-                <XAxis dataKey="quarter" tick={{ fill: '#6B7280', fontSize: 11 }} axisLine={{ stroke: '#1F2735' }} tickLine={false} />
-                <YAxis tick={{ fill: '#6B7280', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={fmtCompact} width={52} />
-                <Tooltip contentStyle={{ background: '#1A2130', border: '1px solid #2A3345', borderRadius: 6, fontSize: 12, color: '#E7E9EE' }} formatter={(v) => fmt(v, baseCurrency)} labelStyle={{ color: '#8B93A7' }} />
-                <Area type="monotone" dataKey="total" stroke="#3FA46A" strokeWidth={2.5} fill="url(#netWorthFill)"
-                  dot={{ r: 4, fill: '#0B0F17', stroke: '#3FA46A', strokeWidth: 2 }}
-                  activeDot={{ r: 6, fill: '#3FA46A', stroke: '#0B0F17', strokeWidth: 2 }} />
-              </AreaChart>
-            </ResponsiveContainer>
+            <TrendChart data={trendData} color="#3FA46A" formatValue={(v) => fmt(v, baseCurrency)} formatCompact={fmtCompact} />
           )}
         </div>
       </div>
@@ -517,14 +591,9 @@ function PortfolioTracker() {
             {allocationData.length === 0 ? (
               <div style={{ padding: '40px 0', textAlign: 'center', color: '#4A5568', fontSize: 13 }}>No data yet</div>
             ) : (
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie data={allocationData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} paddingAngle={2}>
-                    {allocationData.map((d, i) => <Cell key={i} fill={ASSET_COLORS[d.name] || '#8B93A7'} stroke="#131A26" strokeWidth={2} />)}
-                  </Pie>
-                  <Tooltip contentStyle={{ background: '#1A2130', border: '1px solid #2A3345', borderRadius: 6, fontSize: 12, color: '#E7E9EE' }} formatter={(v) => fmt(v, baseCurrency)} />
-                </PieChart>
-              </ResponsiveContainer>
+              <div style={{ padding: '10px 0' }}>
+                <AllocationDonut data={allocationData} colors={ASSET_COLORS} total={currentTotal} formatValue={(v) => fmt(v, baseCurrency)} />
+              </div>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', marginTop: 8 }}>
               {allocationData.map(d => (
